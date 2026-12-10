@@ -1,0 +1,94 @@
+# Sample from rovira.dev (ASP.NET Core portfolio site) by Reem Mansour.
+# Auto-deploy: publish on GitHub, rsync over SSH (strict host-key checking), keep server data, restart, health-check.
+# The health-check page list is replaced with placeholders and written as a loop. Host, user and key are GitHub Actions secrets.
+name: Deploy to production
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# نشر واحد بنفس الوقت؛ أي نشر جديد يستنى اللي قبله يخلص
+concurrency:
+  group: production-deploy
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Publish
+        run: dotnet publish RoviraPortfolio.csproj -c Release -o publish
+
+      - name: Configure SSH
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          PORT="${DEPLOY_PORT:-22}"
+          if [ -n "$DEPLOY_KNOWN_HOSTS" ]; then
+            printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          else
+            ssh-keyscan -p "$PORT" -H "$DEPLOY_HOST" > ~/.ssh/known_hosts
+          fi
+          chmod 600 ~/.ssh/known_hosts
+          echo "SSH_OPTS=-i $HOME/.ssh/deploy_key -p $PORT -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes" >> "$GITHUB_ENV"
+
+      - name: Upload build to server
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+        run: |
+          rsync -az --delete -e "ssh $SSH_OPTS" publish/ "$DEPLOY_USER@$DEPLOY_HOST:/tmp/rovira-publish/"
+
+      - name: Install, restart and health check
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+        run: |
+          ssh $SSH_OPTS "$DEPLOY_USER@$DEPLOY_HOST" 'bash -s' <<'REMOTE'
+          set -euo pipefail
+          # App_Data: قاعدة البيانات والرفع ومفاتيح التشفير والـ CV — ما بتنلمس ولا بتنحذف
+          # wwwroot/downloads: ملفات قديمة مرفوعة على السيرفر ومش موجودة بالـ repo — ما بتنحذف
+          sudo /usr/bin/rsync -a --delete-after --exclude=/App_Data/ --exclude=/wwwroot/downloads/ /tmp/rovira-publish/ /var/www/rovira/
+          sudo /usr/bin/chown -R www-data:www-data /var/www/rovira
+          sudo /usr/bin/systemctl restart rovira.service
+
+          # The real workflow checks the home page plus each product's public pages
+          # (privacy and delete-account pages that the store listings link to).
+          PAGES="/ /<product>/privacy /<product>/delete-account"
+          for i in $(seq 1 15); do
+            ok=1
+            for p in $PAGES; do curl -fsS -o /dev/null "http://127.0.0.1:5080$p" || ok=0; done
+            if [ "$ok" = 1 ]; then
+              echo "Health check passed"
+              exit 0
+            fi
+            sleep 3
+          done
+          echo "Health check failed"
+          /usr/bin/systemctl status rovira.service --no-pager -l || true
+          exit 1
+          REMOTE
+
+      - name: Clean up SSH key
+        if: always()
+        run: rm -f ~/.ssh/deploy_key

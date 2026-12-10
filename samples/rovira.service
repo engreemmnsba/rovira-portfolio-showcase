@@ -1,0 +1,22 @@
+# Sample from rovira.dev by Reem Mansour: systemd unit. Secrets go in a drop-in env file, never in git.
+[Unit]
+Description=Rovira Portfolio (ASP.NET Core)
+After=network.target
+
+[Service]
+WorkingDirectory=/var/www/rovira
+ExecStart=/usr/bin/dotnet /var/www/rovira/RoviraPortfolio.dll
+Restart=always
+RestartSec=10
+KillSignal=SIGINT
+SyslogIdentifier=rovira
+User=www-data
+Environment=ASPNETCORE_ENVIRONMENT=Production
+Environment=ASPNETCORE_URLS=http://127.0.0.1:5080
+Environment=DOTNET_PRINT_TELEMETRY_MESSAGE=false
+# Secrets (prefer a drop-in file /etc/systemd/system/rovira.service.d/env.conf):
+# Environment=AdminAuth__PasswordHash=...
+# Environment=ConnectionStrings__Default=Data Source=/var/www/rovira/App_Data/rovira.db
+
+[Install]
+WantedBy=multi-user.target
