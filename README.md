@@ -4,6 +4,8 @@
 
 **Live:** [https://rovira.dev](https://rovira.dev)
 
+![Admin panel: the projects list](docs/admin-panel.png)
+
 > العربية: [README.ar.md](README.ar.md)
 
 > This repository is a showcase. The full source is private and is available on request for interviews: **reem.mns.ba@gmail.com**. The [`samples/`](samples) folder holds real files from the project. Server addresses, users and secrets are not included.

@@ -4,6 +4,8 @@
 
 **الرابط:** [https://rovira.dev](https://rovira.dev)
 
+![لوحة الإدارة: قائمة المشاريع](docs/admin-panel.png)
+
 > English: [README.md](README.md)
 
 > هذا المستودع للعرض فقط. الكود الكامل خاص، ومتاح عند الطلب للمقابلات: **reem.mns.ba@gmail.com**. مجلد [`samples/`](samples) فيه ملفات حقيقية من المشروع. عناوين السيرفر والمستخدمين والأسرار مش موجودة هون.
